@@ -5,9 +5,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { InsertMatch } from "@shared/schema";
 
 export default function MatchEntryDialog() {
   const [open, setOpen] = useState(false);
+  const { toast } = useToast();
   const [formData, setFormData] = useState({
     opponent: "",
     result: "",
@@ -21,22 +26,57 @@ export default function MatchEntryDialog() {
     shotsOnTarget: "",
   });
 
+  const createMatchMutation = useMutation({
+    mutationFn: async (data: InsertMatch) => {
+      return await apiRequest("POST", "/api/matches", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/matches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      toast({
+        title: "Match recorded",
+        description: "Your match has been successfully saved",
+      });
+      setOpen(false);
+      setFormData({
+        opponent: "",
+        result: "",
+        yourScore: "",
+        opponentScore: "",
+        goals: "",
+        assists: "",
+        possession: "",
+        passingAccuracy: "",
+        shots: "",
+        shotsOnTarget: "",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save match. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Match data submitted:", formData);
-    setOpen(false);
-    setFormData({
-      opponent: "",
-      result: "",
-      yourScore: "",
-      opponentScore: "",
-      goals: "",
-      assists: "",
-      possession: "",
-      passingAccuracy: "",
-      shots: "",
-      shotsOnTarget: "",
-    });
+    
+    const matchData: InsertMatch = {
+      opponent: formData.opponent,
+      result: formData.result as "win" | "loss" | "draw",
+      yourScore: parseInt(formData.yourScore),
+      opponentScore: parseInt(formData.opponentScore),
+      goals: parseInt(formData.goals),
+      assists: parseInt(formData.assists),
+      possession: parseInt(formData.possession),
+      passingAccuracy: parseInt(formData.passingAccuracy),
+      shots: parseInt(formData.shots),
+      shotsOnTarget: parseInt(formData.shotsOnTarget),
+    };
+
+    createMatchMutation.mutate(matchData);
   };
 
   return (
@@ -210,8 +250,12 @@ export default function MatchEntryDialog() {
             >
               Cancel
             </Button>
-            <Button type="submit" data-testid="button-submit">
-              Save Match
+            <Button 
+              type="submit" 
+              data-testid="button-submit"
+              disabled={createMatchMutation.isPending}
+            >
+              {createMatchMutation.isPending ? "Saving..." : "Save Match"}
             </Button>
           </div>
         </form>
